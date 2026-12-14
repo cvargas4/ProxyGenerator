@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#dddddd">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Proxy Printer">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Proxy Printer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  /* ============ Flavors (translucent plastic) ============ */
+  :root {
+    --p-hi: #4fd0e6; --p-mid: #0a9fbf; --p-lo: #04647e;            /* Bondi Blue */
+    --plat: #dddddd; --plat-hi: #ffffff; --plat-lo: #999999; --plat-dk: #555555; --ink: #000;
+    --hilite: #3d3dbd; --lav-hi: #ccccff; --lav: #8f8fe6; --lav-lo: #5c5cb8;
+    --chicago: "Charcoal", "Chicago", "ChicagoFLF", "Geneva", "Lucida Grande", Verdana, sans-serif;
+    --geneva: "Geneva", "Lucida Grande", Verdana, Tahoma, sans-serif;
+  }
+  body[data-flavor="blueberry"]  { --p-hi: #6aa8ff; --p-mid: #1f63d6; --p-lo: #0b3485; }
+  body[data-flavor="strawberry"] { --p-hi: #ff8fb0; --p-mid: #e0386a; --p-lo: #8f1236; }
+  body[data-flavor="tangerine"]  { --p-hi: #ffc070; --p-mid: #f2811a; --p-lo: #a84d00; }
+  body[data-flavor="grape"]      { --p-hi: #c28ee8; --p-mid: #7b3aa6; --p-lo: #3f1560; }
+  body[data-flavor="lime"]       { --p-hi: #c8f08a; --p-mid: #6cbf2c; --p-lo: #2f7410; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 12px/1.4 var(--geneva); color: var(--ink);
+    background:
+      radial-gradient(ellipse 80% 55% at 30% 0%, rgba(255,255,255,.38), transparent 60%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.09) 0 2px, rgba(255,255,255,0) 2px 6px),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.05) 0 1px, rgba(0,0,0,0) 1px 3px),
+      radial-gradient(ellipse 120% 90% at 50% 40%, var(--p-hi), var(--p-mid) 45%, var(--p-lo));
+    background-attachment: fixed;
+    transition: background .4s;
+  }
+  .wrap { min-height: 100vh; padding: 20px 0 70px; position: relative; }
+
+  /* ============ Menu bar ============ */
+  .menubar {
+    position: fixed; inset: 0 0 auto 0; height: 20px; z-index: 50;
+    background: linear-gradient(#f4f4f4, #d6d6d6); border-bottom: 1px solid #000;
+    display: flex; align-items: stretch; font: bold 12px/20px var(--chicago); user-select: none;
+  }
+  .menubar .clock { padding: 0 10px; cursor: default; }
+  .menubar .gum { display: block; align-self: center; margin: 0 4px 0 10px; }
+  .gum .lh { fill: var(--p-hi); } .gum .lm { fill: var(--p-mid); } .gum .ll { fill: var(--p-lo); }
+  .menubar .spacer { flex: 1; }
+  .menubar .app { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-left: 1px solid #999; }
+  .menubar .app i { width: 12px; height: 14px; background: #fff; border: 1px solid #000; position: relative; }
+  .menubar .app i::after { content: ""; position: absolute; inset: 2px 2px auto 2px; height: 5px; background: var(--p-mid); }
+
+  /* ============ Desktop icons ============ */
+  .icons { position: fixed; right: 18px; top: 40px; display: flex; flex-direction: column; gap: 22px; align-items: center; z-index: 1; }
+  .icon { width: 84px; text-align: center; font: 11px var(--geneva); color: #fff; }
+  .icon span { background: transparent; padding: 0 3px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .hd { width: 40px; height: 26px; margin: 0 auto 4px; background: linear-gradient(#f2f2f2, #b9b9b9);
+    border: 1px solid #000; border-radius: 3px; position: relative; box-shadow: 2px 2px 0 rgba(0,0,0,.25); }
+  .hd::after { content: ""; position: absolute; left: 5px; bottom: 5px; width: 5px; height: 3px; background: #3c3; border: 1px solid #060; }
+  .hd::before { content: ""; position: absolute; right: 5px; bottom: 6px; width: 16px; height: 1px; background: #777; box-shadow: 0 -3px 0 #777; }
+  .trash { width: 30px; height: 36px; margin: 0 auto 4px; position: relative;
+    background: repeating-linear-gradient(90deg, #cfcfcf 0 4px, #9a9a9a 4px 5px); border: 1px solid #000;
+    border-radius: 0 0 4px 4px; clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%); box-shadow: 2px 2px 0 rgba(0,0,0,.25); }
+  .trash-lid { width: 36px; height: 5px; margin: 0 auto -1px; background: #ccc; border: 1px solid #000; border-radius: 2px 2px 0 0; }
+  @media (max-width: 1180px) { .icons { display: none; } }
+
+  /* ============ Platinum window ============ */
+  .window {
+    max-width: 960px; margin: 30px auto 0; background: var(--plat);
+    border: 1px solid #000; box-shadow: inset 1px 1px 0 var(--plat-hi), inset -1px -1px 0 var(--plat-lo), 3px 3px 0 rgba(0,0,0,.35);
+    position: relative; z-index: 2;
+  }
+  @media (max-width: 1000px) { .window { margin: 30px 12px 0; } }
+  .titlebar { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid #000; }
+  .stripes { flex: 1; height: 12px; background: repeating-linear-gradient(#fff 0 1px, #9a9a9a 1px 2px); }
+  .titlebar .t { font: bold 12px/22px var(--chicago); padding: 0 8px; white-space: nowrap; }
+  .wbox { width: 13px; height: 13px; border: 1px solid #000; background: linear-gradient(135deg, #999, #fff);
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #888; flex: none; position: relative; }
+  .wbox.zoom::after { content: ""; position: absolute; left: 2px; top: 2px; width: 5px; height: 5px; border: 1px solid #000; }
+  .wbox.shade::after { content: ""; position: absolute; left: 1px; right: 1px; top: 4px; height: 3px; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+  .wbody { padding: 14px 16px 10px; }
+
+  .header { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .badge { width: 46px; height: 46px; flex: none; border-radius: 10px; border: 1px solid #000;
+    background:
+      radial-gradient(ellipse 70% 40% at 50% 12%, rgba(255,255,255,.85), transparent 70%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 2px, transparent 2px 5px),
+      radial-gradient(circle at 50% 60%, var(--p-hi), var(--p-mid) 55%, var(--p-lo));
+    box-shadow: 2px 2px 0 rgba(0,0,0,.25); position: relative; }
+  .badge::after { content: ""; position: absolute; left: 13px; top: 10px; width: 18px; height: 25px; background: #fff;
+    border: 1px solid #000; border-radius: 2px; box-shadow: 3px -3px 0 -1px #fff, 3px -3px 0 0 #000; }
+  .header h1 { font: bold 16px/1.2 var(--chicago); margin: 0; }
+  .header p { margin: 2px 0 0; color: #333; }
+
+  fieldset {
+    border: 1px solid var(--plat-lo); box-shadow: 1px 1px 0 var(--plat-hi), inset 1px 1px 0 var(--plat-hi);
+    margin: 0 0 12px; padding: 10px 12px 12px; min-width: 0;
+  }
+  legend { font: bold 12px var(--chicago); padding: 0 4px; }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  label { user-select: none; }
+
+  /* fields */
+  input[type=text], textarea {
+    background: #fff; color: #000; font: 12px var(--geneva); padding: 4px 5px;
+    border: 1px solid; border-color: #666 #fff #fff #666; box-shadow: inset 1px 1px 0 #000; border-radius: 0; outline: none;
+  }
+  input[type=text]:focus, textarea:focus { box-shadow: inset 1px 1px 0 #000, 0 0 0 2px var(--lav); }
+  input[type=text] { flex: 1 1 420px; height: 24px; }
+  textarea { width: 100%; min-height: 120px; font-family: Monaco, "Courier New", monospace; font-size: 11px; resize: vertical; }
+
+  /* buttons */
+  button {
+    font: 12px var(--chicago); color: #000; min-width: 74px; height: 22px; padding: 0 14px; cursor: pointer;
+    background: linear-gradient(#fafafa, #d0d0d0); border: 1px solid #000; border-radius: 5px;
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #9a9a9a; white-space: nowrap;
+  }
+  button:active:not(:disabled) { background: linear-gradient(#7a7a7a, #9c9c9c); color: #fff; box-shadow: inset 1px 1px 0 #555, inset -1px -1px 0 #bbb; }
+  button.default { outline: 3px solid #000; outline-offset: 1px; border-radius: 5px; margin: 0 4px; }
+  button:disabled { color: #8a8a8a; border-color: #8a8a8a; cursor: default; outline-color: #8a8a8a; }
+
+  /* checkboxes */
+  input[type=checkbox] {
+    appearance: none; -webkit-appearance: none; width: 13px; height: 13px; margin: 0; flex: none; cursor: pointer;
+    background: linear-gradient(135deg, #c8c8c8, #fff); border: 1px solid #000;
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #999;
+  }
+  input[type=checkbox]:checked {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.5 6.5 5.5 9.5 11.5 1.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") center/11px no-repeat,
+                linear-gradient(135deg, #c8c8c8, #fff);
+  }
+  input[type=checkbox]:active { background-color: #888; }
+
+  /* pop-up menu */
+  select {
+    appearance: none; -webkit-appearance: none; font: 12px var(--chicago); height: 22px; padding: 0 30px 0 8px; color: #000;
+    border: 1px solid #000; border-radius: 4px; cursor: pointer;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 12'%3E%3Cpath d='M1 5 4.5 1 8 5zM1 7 4.5 11 8 7z'/%3E%3C/svg%3E") right 7px center/8px no-repeat,
+      linear-gradient(90deg, transparent calc(100% - 22px), #000 calc(100% - 22px) calc(100% - 21px), transparent calc(100% - 21px)),
+      linear-gradient(#fafafa, #d0d0d0);
+    box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #9a9a9a;
+  }
+
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 18px; }
+  .opts label { display: flex; align-items: center; gap: 7px; }
+  details summary { cursor: pointer; font: 12px var(--chicago); list-style: none; display: flex; align-items: center; gap: 6px; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: ""; border: 5px solid transparent; border-left: 7px solid #000; border-right: 0; transition: transform .1s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  details[open] summary { margin-bottom: 8px; }
+  .hint { color: #333; font-size: 11px; }
+  .boards { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 6px; }
+  .boards label { display: flex; align-items: center; gap: 6px; }
+
+  /* progress bar */
+  .bar { height: 14px; margin-top: 10px; display: none; background: #eee; border: 1px solid #000;
+    box-shadow: inset 1px 1px 0 #888, inset -1px -1px 0 #fff; padding: 1px; }
+  .bar > div { height: 100%; width: 0; transition: width .15s;
+    background:
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.25) 0 6px, transparent 6px 12px),
+      linear-gradient(var(--lav-hi), var(--lav) 45%, var(--lav-lo));
+    background-size: 17px 100%, 100% 100%; animation: barber 0.6s linear infinite; }
+  @keyframes barber { to { background-position: 17px 0, 0 0; } }
+
+  /* results */
+  .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+  .summary { display: flex; gap: 0; flex-wrap: wrap; border: 1px solid; border-color: #888 #fff #fff #888; }
+  .summary div { padding: 3px 12px; border-right: 1px solid #aaa; color: #333; font-size: 11px; }
+  .summary div:last-child { border-right: 0; }
+  .summary b { font: bold 12px var(--chicago); color: #000; margin-right: 4px; }
+  .well {
+    background: #fff; border: 1px solid; border-color: #666 #fff #fff #666; box-shadow: inset 1px 1px 0 #000;
+    max-height: 520px; overflow: auto; padding: 10px;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px 10px; }
+  .card { position: relative; aspect-ratio: 2.48 / 3.46; border-radius: 5px; overflow: hidden; background: #eee; outline: 1px solid #bbb; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .qty { position: absolute; top: 5px; right: 5px; background: #ffffcc; color: #000; font: bold 11px var(--chicago);
+    padding: 0 5px; border: 1px solid #000; box-shadow: 1px 1px 0 rgba(0,0,0,.4); }
+  .card .dfc { position: absolute; bottom: 5px; left: 5px; background: #fff; border: 1px solid #000; font-size: 10px; padding: 0 4px; }
+  .missing { color: #b00000; margin-top: 8px; }
+  .missing:not(:empty)::before { content: "⚠ "; }
+
+  /* scrollbars (platinum) */
+  .well::-webkit-scrollbar, textarea::-webkit-scrollbar { width: 16px; height: 16px; }
+  .well::-webkit-scrollbar-track, textarea::-webkit-scrollbar-track {
+    background: repeating-linear-gradient(45deg, #bbb 0 1px, #ddd 1px 3px); border-left: 1px solid #000; }
+  .well::-webkit-scrollbar-thumb, textarea::-webkit-scrollbar-thumb {
+    background:
+      repeating-linear-gradient(transparent 0 2px, var(--lav-lo) 2px 3px, #fff 3px 4px) center/8px 12px no-repeat,
+      linear-gradient(90deg, var(--lav-hi), var(--lav) 60%, var(--lav-lo));
+    border: 1px solid #000; }
+
+  /* status footer */
+  .statusbar { border-top: 1px solid #000; box-shadow: inset 0 1px 0 #fff; padding: 4px 10px; display: flex; align-items: center; gap: 8px; min-height: 22px; }
+  .statusbar::after { content: ""; margin-left: auto; width: 12px; height: 12px; flex: none;
+    background: linear-gradient(135deg, transparent 50%, #777 50% 56%, transparent 56% 66%, #777 66% 72%, transparent 72% 82%, #777 82% 88%, transparent 88%); }
+  .status { font-size: 11px; color: #222; }
+  .status.err { color: #b00000; }
+  .status.err::before { content: "⚠ "; }
+  .status.ok::before { content: "✓ "; }
+
+  /* control strip (flavor picker) */
+  .strip { position: fixed; left: 0; bottom: 14px; z-index: 40; display: flex; align-items: center; gap: 4px; height: 28px;
+    padding: 0 8px 0 6px; background: linear-gradient(#efefef, #c9c9c9); border: 1px solid #000; border-left: 0;
+    border-radius: 0 8px 8px 0; box-shadow: inset 1px 1px 0 #fff, 2px 2px 0 rgba(0,0,0,.3); }
+  .strip .lbl { font: 11px var(--chicago); padding: 0 6px 0 2px; border-right: 1px solid #999; margin-right: 4px; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.6); cursor: pointer; padding: 0; min-width: 0;
+    box-shadow: inset 0 -2px 3px rgba(0,0,0,.35); }
+  .swatch[aria-pressed="true"] { outline: 2px solid #000; outline-offset: 1px; }
+  .swatch[data-f="bondi"]      { background: radial-gradient(circle at 35% 30%, #fff 0 10%, #4fd0e6 30%, #0a9fbf 65%, #04647e); }
+  .swatch[data-f="blueberry"]  { background: radial-gradient(circle at 35% 30%, #fff 0 10%, #6aa8ff 30%, #1f63d6 65%, #0b3485); }
+  .swatch[data-f="strawberry"] { background: radial-gradient(circle at 35% 30%, #fff 0 10%, #ff8fb0 30%, #e0386a 65%, #8f1236); }
+  .swatch[data-f="tangerine"]  { background: radial-gradient(circle at 35% 30%, #fff 0 10%, #ffc070 30%, #f2811a 65%, #a84d00); }
+  .swatch[data-f="grape"]      { background: radial-gradient(circle at 35% 30%, #fff 0 10%, #c28ee8 30%, #7b3aa6 65%, #3f1560); }
+  .swatch[data-f="lime"]       { background: radial-gradient(circle at 35% 30%, #fff 0 10%, #c8f08a 30%, #6cbf2c 65%, #2f7410); }
+
+  .wrap { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .strip { bottom: calc(14px + env(safe-area-inset-bottom)); }
+
+  /* ============ Phones ============ */
+  @media (max-width: 700px) {
+    .window { margin: 28px 8px 0; }
+    .wbody { padding: 10px 10px 8px; }
+    .header { gap: 10px; }
+    .header h1 { font-size: 14px; }
+    .header p { font-size: 11px; }
+    .badge { width: 38px; height: 38px; }
+    .badge::after { left: 10px; top: 7px; width: 15px; height: 21px; }
+    input[type=text], textarea, select { font-size: 16px; }   /* stops iOS zooming in on focus */
+    input[type=text] { flex-basis: 100%; height: 34px; }
+    select { height: 32px; }
+    button { height: 34px; font-size: 14px; }
+    .row > button { flex: 1; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+    .toolbar .row { width: 100%; }
+    .summary div { padding: 3px 8px; }
+    .opts { grid-template-columns: 1fr; gap: 12px; }
+    input[type=checkbox] { width: 18px; height: 18px; }
+    input[type=checkbox]:checked { background-size: 15px, auto; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+    .well { max-height: 60vh; padding: 8px; }
+    .swatch { width: 24px; height: 24px; }
+    .strip { height: 34px; gap: 6px; }
+  }
+
+  /* ================= 2007 iPhone flavor ================= */
+  .sb-left, .sb-right { display: none; }
+  .swatch.phone { width: 13px; height: 22px; border-radius: 4px; position: relative; border: 1px solid #000;
+    background: linear-gradient(160deg, #777, #111 45%, #000); box-shadow: inset 0 0 0 1px #666; }
+  .swatch.phone::before { content: ""; position: absolute; left: 2px; right: 2px; top: 3px; bottom: 5px; background: linear-gradient(#6d84a2, #c5ccd4); }
+  .swatch.phone::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: #666; }
+  @media (max-width: 700px) { .swatch.phone { width: 16px; height: 27px; } }
+
+  body[data-flavor="iphone"] { --hel: "Helvetica Neue", Helvetica, Arial, sans-serif; font: 14px/1.4 var(--hel); color: #000;
+    background: repeating-linear-gradient(90deg, #c5ccd4 0 4px, #cbd2d8 4px 7px); background-attachment: fixed; }
+
+  /* status bar */
+  body[data-flavor="iphone"] .menubar { background: linear-gradient(#4a4a4a, #0c0c0c 60%, #000); border-bottom: 1px solid #000; color: #fff;
+    font: bold 12px/20px var(--hel); justify-content: space-between; }
+  body[data-flavor="iphone"] .menubar .gum, body[data-flavor="iphone"] .menubar .app, body[data-flavor="iphone"] .menubar .spacer { display: none; }
+  body[data-flavor="iphone"] .sb-left, body[data-flavor="iphone"] .sb-right { display: flex; align-items: center; gap: 5px; padding: 0 6px; }
+  body[data-flavor="iphone"] .menubar .clock { position: absolute; left: 50%; transform: translateX(-50%); padding: 0; }
+  .sb-left .logo { display: block; margin-left: 2px; image-rendering: pixelated; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 10px; }
+  .bars i { display: block; width: 3px; background: #fff; }
+  .bars i:nth-child(1) { height: 2px; } .bars i:nth-child(2) { height: 4px; } .bars i:nth-child(3) { height: 6px; }
+  .bars i:nth-child(4) { height: 8px; } .bars i:nth-child(5) { height: 10px; }
+  .batt { width: 23px; height: 11px; border: 1px solid #fff; border-radius: 2px; padding: 1px; position: relative;
+    background: linear-gradient(#fff, #d8d8d8) content-box; }
+  .batt::after { content: ""; position: absolute; right: -4px; top: 2px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+  body[data-flavor="iphone"] .icons { display: none; }
+  body[data-flavor="iphone"] .wrap { padding-top: 0; }
+
+  /* navigation bar + content */
+  body[data-flavor="iphone"] .window { max-width: none; margin: 20px 0 0; background: transparent; border: 0; box-shadow: none; }
+  body[data-flavor="iphone"] .titlebar { height: 44px; justify-content: center; padding: 0; gap: 0; border-bottom: 1px solid #2d3642;
+    background: linear-gradient(#b0bccd, #8b9db5 50%, #7d91ac 50%, #6d84a2); box-shadow: inset 0 1px 0 rgba(255,255,255,.45);
+    position: sticky; top: 20px; z-index: 30; }
+  body[data-flavor="iphone"] .titlebar .wbox, body[data-flavor="iphone"] .titlebar .stripes { display: none; }
+  body[data-flavor="iphone"] .titlebar .t { font: bold 20px/44px var(--hel); color: #fff; text-shadow: 0 -1px 0 rgba(0,0,0,.45); padding: 0; }
+  body[data-flavor="iphone"] .wbody { max-width: 760px; margin: 0 auto; padding: 16px 10px 14px; }
+  body[data-flavor="iphone"] .header h1 { font: bold 17px/1.25 var(--hel); color: #4c566c; text-shadow: 0 1px 0 rgba(255,255,255,.8); }
+  body[data-flavor="iphone"] .header p, body[data-flavor="iphone"] .hint { color: #4c566c; text-shadow: 0 1px 0 rgba(255,255,255,.7); }
+  body[data-flavor="iphone"] .hint { font-size: 13px; }
+  body[data-flavor="iphone"] .badge { border: 0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.5);
+    background: linear-gradient(rgba(255,255,255,.6), rgba(255,255,255,.18) 50%, rgba(255,255,255,0) 50%), linear-gradient(#5aa0ff, #1a55c9); }
+
+  /* grouped table sections */
+  body[data-flavor="iphone"] fieldset { position: relative; background: #fff; border: 1px solid #a9abae; border-radius: 10px;
+    box-shadow: 0 1px 0 rgba(255,255,255,.7); margin: 36px 0 10px; padding: 10px 12px; }
+  body[data-flavor="iphone"] legend { position: absolute; top: -27px; left: 10px; padding: 0; font: bold 17px var(--hel); color: #4c566c;
+    text-shadow: 0 1px 0 rgba(255,255,255,.8); }
+  body[data-flavor="iphone"] fieldset .hint { text-shadow: none; }
+
+  /* fields */
+  body[data-flavor="iphone"] input[type=text], body[data-flavor="iphone"] textarea { font-family: var(--hel); font-size: 16px; padding: 6px 9px; border: 1px solid #a9abae;
+    border-radius: 8px; box-shadow: inset 0 1px 2px rgba(0,0,0,.15); }
+  body[data-flavor="iphone"] input[type=text] { height: 36px; }
+  body[data-flavor="iphone"] textarea { font-family: "Courier New", Courier, monospace; font-size: 14px; }
+  body[data-flavor="iphone"] input[type=text]:focus, body[data-flavor="iphone"] textarea:focus { box-shadow: inset 0 1px 2px rgba(0,0,0,.15), 0 0 0 3px rgba(60,120,230,.35); }
+
+  /* buttons */
+  body[data-flavor="iphone"] button:not(.swatch) { font: bold 15px var(--hel); height: 36px; padding: 0 16px; border-radius: 8px; color: #385487;
+    background: linear-gradient(#fff, #ececec); border: 1px solid #a9abae; box-shadow: 0 1px 0 rgba(255,255,255,.6); outline: none; margin: 0; }
+  body[data-flavor="iphone"] button.default { color: #fff; border-color: #1c3d82; text-shadow: 0 -1px 0 rgba(0,0,0,.35);
+    background: linear-gradient(#8cb0f0, #4f83e4 50%, #2f66d7 50%, #3b74e1); }
+  body[data-flavor="iphone"] button:not(.swatch):active:not(:disabled) { color: #fff; background: linear-gradient(#3d6ed8, #1b4dbb); box-shadow: inset 0 1px 3px rgba(0,0,0,.4); }
+  body[data-flavor="iphone"] button:not(.swatch):disabled { opacity: .45; color: #385487; border-color: #a9abae; }
+  body[data-flavor="iphone"] button.default:disabled { color: #fff; border-color: #1c3d82; }
+
+  /* ON / OFF switches */
+  body[data-flavor="iphone"] input[type=checkbox] { width: 80px; height: 27px; border: 1px solid #8f8f8f; border-radius: 6px; box-shadow: inset 0 1px 2px rgba(0,0,0,.2);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 27'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23d0d0d0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='.5' y='.5' width='26' height='26' rx='5' fill='url%28%23g%29' stroke='%238a8a8a'/%3E%3C/svg%3E") left center / 25px 25px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 15'%3E%3Ctext x='15' y='12.5' text-anchor='middle' font-family='Helvetica Neue,Helvetica,Arial' font-weight='bold' font-size='14' fill='%237a7a7a'%3EOFF%3C/text%3E%3C/svg%3E") right 10px center / 30px 15px no-repeat, linear-gradient(#e2e2e2, #fff); }
+  body[data-flavor="iphone"] input[type=checkbox]:checked { border-color: #1c4fa8;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 27'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23d0d0d0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='.5' y='.5' width='26' height='26' rx='5' fill='url%28%23g%29' stroke='%238a8a8a'/%3E%3C/svg%3E") right center / 25px 25px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 15'%3E%3Ctext x='12' y='12.5' text-anchor='middle' font-family='Helvetica Neue,Helvetica,Arial' font-weight='bold' font-size='14' fill='%23ffffff'%3EON%3C/text%3E%3C/svg%3E") left 14px center / 24px 15px no-repeat, linear-gradient(#2a5fcc, #6a9bf0); }
+  body[data-flavor="iphone"] .opts { grid-template-columns: 1fr; gap: 0; margin: -10px -12px; }
+  body[data-flavor="iphone"] .opts label { justify-content: space-between; min-height: 46px; padding: 8px 12px; border-bottom: 1px solid #dcdcdc; font-weight: bold; font-size: 16px; }
+  body[data-flavor="iphone"] .opts label:last-child { border-bottom: 0; }
+  body[data-flavor="iphone"] .opts label:has(input[type=checkbox]) { flex-direction: row-reverse; }
+  body[data-flavor="iphone"] #boardsWrap { margin: 10px -12px -10px !important; border-top: 1px solid #dcdcdc; padding: 10px 12px 0; }
+  body[data-flavor="iphone"] .boards { flex-direction: column; gap: 0; }
+  body[data-flavor="iphone"] .boards label { flex-direction: row-reverse; justify-content: space-between; padding: 8px 0; border-top: 1px solid #ececec; font-weight: bold; font-size: 16px; }
+  body[data-flavor="iphone"] select { font: 16px var(--hel); color: #385487; height: 34px; border: 1px solid #a9abae; border-radius: 8px; padding: 0 28px 0 10px;
+    box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 14'%3E%3Cpath d='M1.5 1.5 7 7l-5.5 5.5' fill='none' stroke='%237f7f7f' stroke-width='2.4'/%3E%3C/svg%3E") right 10px center / 8px 13px no-repeat, linear-gradient(#fff, #f2f2f2); }
+  body[data-flavor="iphone"] details summary { font: bold 15px var(--hel); color: #385487; }
+  body[data-flavor="iphone"] details summary::before { border-left-color: #385487; }
+
+  /* progress bar */
+  body[data-flavor="iphone"] .bar { height: 11px; padding: 0; border-radius: 6px; border: 1px solid #5c6f8d; overflow: hidden;
+    background: linear-gradient(#e6e6e6, #fff); box-shadow: inset 0 1px 2px rgba(0,0,0,.2); }
+  body[data-flavor="iphone"] .bar > div { border-radius: 6px; animation: none; background: linear-gradient(#a9c6f7, #5c8ee8 50%, #3c74e0 50%, #4f86ea); }
+
+  /* results */
+  body[data-flavor="iphone"] .summary { border: 1px solid #a9abae; border-radius: 8px; overflow: hidden; background: #f7f7f7; }
+  body[data-flavor="iphone"] .summary div { font-size: 13px; color: #4c566c; border-right-color: #dcdcdc; padding: 5px 10px; }
+  body[data-flavor="iphone"] .summary b { font: bold 14px var(--hel); color: #000; }
+  body[data-flavor="iphone"] .well { border: 1px solid #dcdcdc; border-radius: 8px; box-shadow: none; }
+  body[data-flavor="iphone"] .well::-webkit-scrollbar, body[data-flavor="iphone"] textarea::-webkit-scrollbar { width: 8px; }
+  body[data-flavor="iphone"] .well::-webkit-scrollbar-track, body[data-flavor="iphone"] textarea::-webkit-scrollbar-track { background: transparent; border: 0; }
+  body[data-flavor="iphone"] .well::-webkit-scrollbar-thumb, body[data-flavor="iphone"] textarea::-webkit-scrollbar-thumb { background: rgba(0,0,0,.45); border: 0; border-radius: 4px; }
+  body[data-flavor="iphone"] .card { outline: none; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  body[data-flavor="iphone"] .card .qty { top: 3px; right: 3px; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 12px; border: 2px solid #fff; text-align: center;
+    background: linear-gradient(#ff8a8a, #e41b1b 50%, #c80000 50%, #d81010); color: #fff; font: bold 13px/20px var(--hel); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  body[data-flavor="iphone"] .card .dfc { border: 1px solid #a9abae; border-radius: 8px; padding: 0 6px; color: #385487; font: bold 10px/16px var(--hel); }
+  body[data-flavor="iphone"] .missing { color: #c00; }
+
+  /* bottom toolbar */
+  body[data-flavor="iphone"] .statusbar { min-height: 44px; justify-content: center; padding: 6px 12px; border-top: 1px solid #2d3642;
+    background: linear-gradient(#b0bccd, #8b9db5 50%, #7d91ac 50%, #6d84a2); box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
+  body[data-flavor="iphone"] .statusbar::after { display: none; }
+  body[data-flavor="iphone"] .status { color: #fff; font: bold 13px var(--hel); text-shadow: 0 -1px 0 rgba(0,0,0,.4); text-align: center; }
+  body[data-flavor="iphone"] .status.err { color: #ffe3e3; }
+
+  /* flavor strip as a glossy black bar */
+  body[data-flavor="iphone"] .strip { background: linear-gradient(#5a5a5a, #161616 50%, #000 50%, #1a1a1a); border-color: #000; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  body[data-flavor="iphone"] .strip .lbl { color: #fff; font: bold 11px var(--hel); border-right-color: #444; }
+  body[data-flavor="iphone"] .swatch[aria-pressed="true"] { outline-color: #fff; }
+
+  #printArea { display: none; }
+
+  /* ---------- Print layout (browser Print → Save as PDF) ---------- */
+  @page { size: 8.5in 11in; margin: 0; }
+  @media print {
+    html, body { background: #fff !important; margin: 0; padding: 0; }
+    .wrap { display: none !important; }
+    #printArea { display: block !important; }
+    .ppage { width: 8.5in; height: 11in; position: relative; overflow: hidden; page-break-after: always; break-after: page; }
+    .ppage:last-child { page-break-after: auto; break-after: auto; }
+    .ppage img { position: absolute; width: 2.48in; height: 3.46in; display: block; }
+    .ppage .cm { position: absolute; background: #888; }
+  }
+</style>
+</head>
+<body data-flavor="bondi">
+<div class="wrap">
+
+  <div class="menubar">
+    <svg class="gum" viewBox="0 0 13 10" width="13" height="10" shape-rendering="crispEdges" aria-hidden="true"><rect class="lm" x="6" y="0" width="1" height="1"/><rect class="lm" x="5" y="1" width="1" height="1"/><rect class="lh" x="6" y="1" width="1" height="1"/><rect class="lm" x="7" y="1" width="1" height="1"/><rect class="lm" x="5" y="2" width="1" height="1"/><rect class="lh" x="6" y="2" width="1" height="1"/><rect class="lm" x="7" y="2" width="1" height="1"/><rect class="ll" x="2" y="3" width="1" height="1"/><rect class="lm" x="5" y="3" width="1" height="1"/><rect class="lh" x="6" y="3" width="1" height="1"/><rect class="lm" x="7" y="3" width="1" height="1"/><rect class="ll" x="10" y="3" width="1" height="1"/><rect class="ll" x="2" y="4" width="1" height="1"/><rect class="ll" x="3" y="4" width="1" height="1"/><rect class="lm" x="5" y="4" width="1" height="1"/><rect class="lh" x="6" y="4" width="1" height="1"/><rect class="lm" x="7" y="4" width="1" height="1"/><rect class="ll" x="9" y="4" width="1" height="1"/><rect class="ll" x="10" y="4" width="1" height="1"/><rect class="ll" x="2" y="5" width="1" height="1"/><rect class="lm" x="3" y="5" width="1" height="1"/><rect class="lm" x="4" y="5" width="1" height="1"/><rect class="lm" x="6" y="5" width="1" height="1"/><rect class="lm" x="8" y="5" width="1" height="1"/><rect class="lm" x="9" y="5" width="1" height="1"/><rect class="ll" x="10" y="5" width="1" height="1"/><rect class="ll" x="0" y="6" width="1" height="1"/><rect class="ll" x="3" y="6" width="1" height="1"/><rect class="lm" x="4" y="6" width="1" height="1"/><rect class="lm" x="5" y="6" width="1" height="1"/><rect class="lm" x="7" y="6" width="1" height="1"/><rect class="lm" x="8" y="6" width="1" height="1"/><rect class="ll" x="9" y="6" width="1" height="1"/><rect class="ll" x="12" y="6" width="1" height="1"/><rect class="ll" x="0" y="7" width="1" height="1"/><rect class="ll" x="1" y="7" width="1" height="1"/><rect class="lm" x="4" y="7" width="1" height="1"/><rect class="lm" x="5" y="7" width="1" height="1"/><rect class="lm" x="6" y="7" width="1" height="1"/><rect class="lm" x="7" y="7" width="1" height="1"/><rect class="lm" x="8" y="7" width="1" height="1"/><rect class="ll" x="11" y="7" width="1" height="1"/><rect class="ll" x="12" y="7" width="1" height="1"/><rect class="ll" x="1" y="8" width="1" height="1"/><rect class="ll" x="2" y="8" width="1" height="1"/><rect class="ll" x="3" y="8" width="1" height="1"/><rect class="lm" x="5" y="8" width="1" height="1"/><rect class="lm" x="6" y="8" width="1" height="1"/><rect class="lm" x="7" y="8" width="1" height="1"/><rect class="ll" x="9" y="8" width="1" height="1"/><rect class="ll" x="10" y="8" width="1" height="1"/><rect class="ll" x="11" y="8" width="1" height="1"/><rect class="ll" x="2" y="9" width="1" height="1"/><rect class="ll" x="3" y="9" width="1" height="1"/><rect class="ll" x="4" y="9" width="1" height="1"/><rect class="ll" x="5" y="9" width="1" height="1"/><rect class="ll" x="6" y="9" width="1" height="1"/><rect class="ll" x="7" y="9" width="1" height="1"/><rect class="ll" x="8" y="9" width="1" height="1"/><rect class="ll" x="9" y="9" width="1" height="1"/><rect class="ll" x="10" y="9" width="1" height="1"/></svg>
+    <div class="sb-left"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><svg class="logo" viewBox="0 0 13 10" width="13" height="10" shape-rendering="crispEdges" aria-hidden="true"><rect x="6" y="0" width="1" height="1" fill="#ffffff"/><rect x="5" y="1" width="1" height="1" fill="#ffffff"/><rect x="6" y="1" width="1" height="1" fill="#ffffff"/><rect x="7" y="1" width="1" height="1" fill="#ffffff"/><rect x="5" y="2" width="1" height="1" fill="#ffffff"/><rect x="6" y="2" width="1" height="1" fill="#ffffff"/><rect x="7" y="2" width="1" height="1" fill="#ffffff"/><rect x="2" y="3" width="1" height="1" fill="#ffffff"/><rect x="5" y="3" width="1" height="1" fill="#ffffff"/><rect x="6" y="3" width="1" height="1" fill="#ffffff"/><rect x="7" y="3" width="1" height="1" fill="#ffffff"/><rect x="10" y="3" width="1" height="1" fill="#ffffff"/><rect x="2" y="4" width="1" height="1" fill="#ffffff"/><rect x="3" y="4" width="1" height="1" fill="#ffffff"/><rect x="5" y="4" width="1" height="1" fill="#ffffff"/><rect x="6" y="4" width="1" height="1" fill="#ffffff"/><rect x="7" y="4" width="1" height="1" fill="#ffffff"/><rect x="9" y="4" width="1" height="1" fill="#ffffff"/><rect x="10" y="4" width="1" height="1" fill="#ffffff"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="1" height="1" fill="#ffffff"/><rect x="4" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#ffffff"/><rect x="8" y="5" width="1" height="1" fill="#ffffff"/><rect x="9" y="5" width="1" height="1" fill="#ffffff"/><rect x="10" y="5" width="1" height="1" fill="#ffffff"/><rect x="0" y="6" width="1" height="1" fill="#ffffff"/><rect x="3" y="6" width="1" height="1" fill="#ffffff"/><rect x="4" y="6" width="1" height="1" fill="#ffffff"/><rect x="5" y="6" width="1" height="1" fill="#ffffff"/><rect x="7" y="6" width="1" height="1" fill="#ffffff"/><rect x="8" y="6" width="1" height="1" fill="#ffffff"/><rect x="9" y="6" width="1" height="1" fill="#ffffff"/><rect x="12" y="6" width="1" height="1" fill="#ffffff"/><rect x="0" y="7" width="1" height="1" fill="#ffffff"/><rect x="1" y="7" width="1" height="1" fill="#ffffff"/><rect x="4" y="7" width="1" height="1" fill="#ffffff"/><rect x="5" y="7" width="1" height="1" fill="#ffffff"/><rect x="6" y="7" width="1" height="1" fill="#ffffff"/><rect x="7" y="7" width="1" height="1" fill="#ffffff"/><rect x="8" y="7" width="1" height="1" fill="#ffffff"/><rect x="11" y="7" width="1" height="1" fill="#ffffff"/><rect x="12" y="7" width="1" height="1" fill="#ffffff"/><rect x="1" y="8" width="1" height="1" fill="#ffffff"/><rect x="2" y="8" width="1" height="1" fill="#ffffff"/><rect x="3" y="8" width="1" height="1" fill="#ffffff"/><rect x="5" y="8" width="1" height="1" fill="#ffffff"/><rect x="6" y="8" width="1" height="1" fill="#ffffff"/><rect x="7" y="8" width="1" height="1" fill="#ffffff"/><rect x="9" y="8" width="1" height="1" fill="#ffffff"/><rect x="10" y="8" width="1" height="1" fill="#ffffff"/><rect x="11" y="8" width="1" height="1" fill="#ffffff"/><rect x="2" y="9" width="1" height="1" fill="#ffffff"/><rect x="3" y="9" width="1" height="1" fill="#ffffff"/><rect x="4" y="9" width="1" height="1" fill="#ffffff"/><rect x="5" y="9" width="1" height="1" fill="#ffffff"/><rect x="6" y="9" width="1" height="1" fill="#ffffff"/><rect x="7" y="9" width="1" height="1" fill="#ffffff"/><rect x="8" y="9" width="1" height="1" fill="#ffffff"/><rect x="9" y="9" width="1" height="1" fill="#ffffff"/><rect x="10" y="9" width="1" height="1" fill="#ffffff"/></svg></div>
+    <div class="spacer"></div>
+    <div class="clock" id="clock"></div>
+    <div class="app"><i></i>Proxy Printer</div>
+    <div class="sb-right"><span class="batt"></span></div>
+  </div>
+
+  <div class="icons" aria-hidden="true">
+    <div class="icon"><div class="hd"></div><span>Proxy HD</span></div>
+    <div class="icon"><div class="trash-lid"></div><div class="trash"></div><span>Trash</span></div>
+  </div>
+
+  <div class="window">
+    <div class="titlebar">
+      <div class="wbox" title="Close"></div>
+      <div class="stripes"></div>
+      <div class="t">Proxy Printer</div>
+      <div class="stripes"></div>
+      <div class="wbox zoom"></div>
+      <div class="wbox shade"></div>
+    </div>
+
+    <div class="wbody">
+      <div class="header">
+        <div class="badge" aria-hidden="true"></div>
+        <div>
+          <h1>Archidekt deck → printable proxy PDF</h1>
+          <p>Card images from Scryfall, laid out 3 × 3 on US Letter at true size (2.48″ × 3.46″).</p>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Deck</legend>
+        <div class="row">
+          <input type="text" id="deckUrl" placeholder="https://archidekt.com/decks/27370234/copy_of_ice_ice_baby"
+                 value="https://archidekt.com/decks/27370234/copy_of_ice_ice_baby">
+          <button class="default" id="loadBtn">Load Deck</button>
+        </div>
+        <details style="margin-top:12px">
+          <summary>Or paste a decklist instead (if the link won’t load)</summary>
+          <textarea id="pasteList" placeholder="1 Sol Ring (CMR) 472&#10;1x Arcane Signet&#10;30 Snow-Covered Island (KHM) 394"></textarea>
+          <div class="row" style="margin-top:8px">
+            <button id="pasteBtn">Use Pasted List</button>
+            <span class="hint">On Archidekt: Export → Text works. Set codes and collector numbers in (parentheses) get you the exact printing.</span>
+          </div>
+        </details>
+        <div class="bar" id="bar"><div></div></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Options</legend>
+        <div class="opts">
+          <label><input type="checkbox" id="optBacks" checked> Include back faces of double-faced cards</label>
+          <label><input type="checkbox" id="optCrop" checked> Cut marks in margins</label>
+          <label>Gap between cards:
+            <select id="optGap">
+              <option value="0" selected>None</option>
+              <option value="0.04">0.04″ (≈1 mm)</option>
+              <option value="0.08">0.08″ (≈2 mm)</option>
+              <option value="0.12">0.12″ (≈3 mm)</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="optBasics" checked> Include basic lands</label>
+        </div>
+        <div id="boardsWrap" style="display:none; margin-top:12px">
+          <div class="hint">Also include these boards (not counted as part of the deck on Archidekt):</div>
+          <div class="boards" id="boards"></div>
+        </div>
+      </fieldset>
+
+      <fieldset id="resultPanel" style="display:none">
+        <legend>Cards</legend>
+        <div class="toolbar">
+          <div class="summary" id="summary"></div>
+          <div class="row">
+            <button id="printBtn">Print…</button>
+            <button class="default" id="pdfBtn">Download PDF</button>
+            <button class="default" id="saveBtn" style="display:none">Save PDF</button>
+          </div>
+        </div>
+        <div class="hint" style="margin-bottom:8px">When printing, set scale to <b>100% / Actual size</b> (not “Fit to page”) so cards come out at exactly 2.48″ × 3.46″.</div>
+        <div class="well"><div class="grid" id="preview"></div></div>
+        <div class="missing" id="missing"></div>
+      </fieldset>
+    </div>
+
+    <div class="statusbar"><span class="status" id="status">Ready.</span></div>
+  </div>
+
+  <div class="strip" role="group" aria-label="Flavor">
+    <span class="lbl">Flavor</span>
+    <button class="swatch" data-f="bondi" title="Bondi Blue"></button>
+    <button class="swatch" data-f="blueberry" title="Blueberry"></button>
+    <button class="swatch" data-f="strawberry" title="Strawberry"></button>
+    <button class="swatch" data-f="tangerine" title="Tangerine"></button>
+    <button class="swatch" data-f="grape" title="Grape"></button>
+    <button class="swatch" data-f="lime" title="Lime"></button>
+    <button class="swatch phone" data-f="iphone" title="iPhone OS (2007)"></button>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<script>
+(() => {
+  // ---------- Layout constants (inches) ----------
+  const PAGE_W = 8.5, PAGE_H = 11;
+  const CARD_W = 2.48, CARD_H = 3.46;
+  const COLS = 3, ROWS = 3, PER_PAGE = COLS * ROWS;
+
+  // Direct request first; public CORS proxies as fallbacks (needed when the page is opened from a file).
+  const PROXIES = [
+    u => u,
+    u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+    u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  ];
+
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  let state = { deckName: 'deck', entries: [], excludedBoards: [] };
+
+  // ---------- UI helpers ----------
+  function setStatus(msg, cls = '') { const s = $('status'); s.textContent = msg; s.className = 'status ' + cls; }
+  function setProgress(frac) {
+    const bar = $('bar');
+    if (frac == null) { bar.style.display = 'none'; return; }
+    bar.style.display = 'block';
+    bar.firstElementChild.style.width = Math.round(frac * 100) + '%';
+  }
+  function busy(on) { ['loadBtn', 'pasteBtn', 'pdfBtn', 'printBtn'].forEach(id => $(id).disabled = on); }
+
+  // ---------- Networking ----------
+  async function fetchFallback(url, opts = {}, type = 'json') {
+    let lastErr;
+    for (const wrap of PROXIES) {
+      try {
+        const r = await fetch(wrap(url), opts);
+        if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+        return type === 'json' ? await r.json() : await r.blob();
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('Request failed');
+  }
+
+  // ---------- Archidekt ----------
+  function deckIdFrom(input) {
+    const m = String(input).match(/archidekt\.com\/(?:api\/)?decks\/(\d+)/i) || String(input).trim().match(/^(\d+)$/);
+    return m ? m[1] : null;
+  }
+
+  function parseArchidekt(deck) {
+    const catInfo = {};
+    (deck.categories || []).forEach(c => { if (c && c.name) catInfo[c.name] = c; });
+    const entries = [];
+    for (const e of deck.cards || []) {
+      const c = e.card || {};
+      const cats = (e.categories || []).map(x => typeof x === 'string' ? x : x && x.name).filter(Boolean);
+      const excludedCat = cats.find(n => catInfo[n] && catInfo[n].includedInDeck === false);
+      const premier = cats.some(n => catInfo[n] && catInfo[n].isPremier);
+      const name = (c.oracleCard && c.oracleCard.name) || c.name || e.name;
+      if (!name) continue;
+      entries.push({
+        qty: Math.max(1, parseInt(e.quantity, 10) || 1),
+        name,
+        set: c.edition && c.edition.editioncode ? String(c.edition.editioncode).toLowerCase() : null,
+        cn: c.collectorNumber ? String(c.collectorNumber) : null,
+        uid: c.uid || null,
+        board: excludedCat || null,   // null = main deck
+        premier,
+      });
+    }
+    return entries;
+  }
+
+  // ---------- Plain-text decklist ----------
+  function parseTextList(text) {
+    const entries = [];
+    for (let raw of text.split(/\r?\n/)) {
+      let line = raw.trim();
+      if (!line || /^(\/\/|#)/.test(line)) continue;
+      if (/^(sideboard|maybeboard|commander|deck|mainboard)\s*:?$/i.test(line)) continue;
+      // strip Archidekt/Moxfield extras: [Category], ^tag^, *F* foil markers
+      line = line.replace(/\s+\[.*$/, '').replace(/\s+\^.*$/, '').replace(/\s+\*[A-Z]+\*.*$/i, '').trim();
+      const m = line.match(/^(\d+)\s*x?\s+(.+)$/i);
+      let qty = 1, rest = line;
+      if (m) { qty = parseInt(m[1], 10); rest = m[2]; }
+      let set = null, cn = null;
+      const sm = rest.match(/^(.*?)\s+\(([A-Za-z0-9]+)\)\s*([^\s]+)?\s*$/);
+      if (sm) { rest = sm[1]; set = sm[2].toLowerCase(); cn = sm[3] || null; }
+      entries.push({ qty, name: rest.trim(), set, cn, uid: null, board: null, premier: false });
+    }
+    return entries;
+  }
+
+  // ---------- Scryfall ----------
+  const keyName = n => 'n:' + n.toLowerCase().trim();
+  function identFor(e) {
+    if (e.uid) return { ident: { id: e.uid }, key: 'id:' + e.uid };
+    if (e.set && e.cn) return { ident: { set: e.set, collector_number: e.cn }, key: 'sc:' + e.set + '/' + e.cn.toLowerCase() };
+    if (e.set) return { ident: { name: e.name, set: e.set }, key: keyName(e.name) };
+    return { ident: { name: e.name }, key: keyName(e.name) };
+  }
+  function registerCard(map, card) {
+    map.set('id:' + card.id, card);
+    map.set('sc:' + card.set + '/' + String(card.collector_number).toLowerCase(), card);
+    if (!map.has(keyName(card.name))) map.set(keyName(card.name), card);
+    (card.card_faces || []).forEach(f => { if (!map.has(keyName(f.name))) map.set(keyName(f.name), card); });
+  }
+
+  async function scryfallCollection(identifiers, map, onProgress) {
+    for (let i = 0; i < identifiers.length; i += 75) {
+      const batch = identifiers.slice(i, i + 75);
+      const res = await fetchFallback('https://api.scryfall.com/cards/collection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ identifiers: batch }),
+      });
+      (res.data || []).forEach(c => registerCard(map, c));
+      onProgress && onProgress(Math.min(1, (i + 75) / identifiers.length));
+      await sleep(110); // Scryfall asks for ~10 requests/sec max
+    }
+  }
+
+  async function resolveCards(entries) {
+    const map = new Map();
+    const firstPass = new Map();
+    entries.forEach(e => { const { ident, key } = identFor(e); e._key = key; firstPass.set(key, ident); });
+    setStatus('Looking up ' + firstPass.size + ' unique cards on Scryfall…');
+    await scryfallCollection([...firstPass.values()], map, f => setProgress(f * 0.5));
+
+    // Retry anything not found by exact name (any printing)
+    const missing = entries.filter(e => !map.has(e._key));
+    const byName = [...new Set(missing.map(e => e.name))].filter(n => !map.has(keyName(n)));
+    if (byName.length) {
+      // "A // B" names: Scryfall collection wants the full name, which is fine; also try the front face
+      await scryfallCollection(byName.map(n => ({ name: n })), map);
+      for (const n of byName.filter(n => !map.has(keyName(n)))) {
+        try {
+          const c = await fetchFallback('https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(n.split(' // ')[0]));
+          if (c && c.id) { registerCard(map, c); map.set(keyName(n), c); }
+        } catch (_) {}
+        await sleep(110);
+      }
+    }
+    const notFound = [];
+    for (const e of entries) {
+      e.card = map.get(e._key) || map.get(keyName(e.name)) || null;
+      if (!e.card) notFound.push(e.name);
+    }
+    return notFound;
+  }
+
+  function faceImages(card) {
+    const pick = u => u.large || u.normal || u.png;
+    if (card.image_uris) return [{ url: pick(card.image_uris), key: card.id }];
+    if (card.card_faces) {
+      return card.card_faces.filter(f => f.image_uris).map((f, i) => ({ url: pick(f.image_uris), key: card.id + '_' + i }));
+    }
+    return [];
+  }
+
+  const isBasic = c => /^Basic\b/.test(c.type_line || (c.card_faces && c.card_faces[0].type_line) || '');
+
+  // ---------- Building the print list ----------
+  function selectedEntries() {
+    const boards = new Set([...document.querySelectorAll('#boards input:checked')].map(i => i.value));
+    const withBasics = $('optBasics').checked;
+    return state.entries.filter(e => e.card && (!e.board || boards.has(e.board)) && (withBasics || !isBasic(e.card)));
+  }
+
+  function printList() {
+    const backs = $('optBacks').checked;
+    const list = [];
+    for (const e of selectedEntries()) {
+      let faces = faceImages(e.card);
+      if (!backs) faces = faces.slice(0, 1);
+      for (let i = 0; i < e.qty; i++) list.push(...faces);
+    }
+    return list;
+  }
+
+  function layout() {
+    const gap = parseFloat($('optGap').value) || 0;
+    const gridW = COLS * CARD_W + (COLS - 1) * gap;
+    const gridH = ROWS * CARD_H + (ROWS - 1) * gap;
+    const x0 = (PAGE_W - gridW) / 2, y0 = (PAGE_H - gridH) / 2;
+    const slots = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+      slots.push({ x: x0 + c * (CARD_W + gap), y: y0 + r * (CARD_H + gap) });
+    // cut-line positions (every card edge)
+    const xs = [...new Set(slots.flatMap(s => [s.x, s.x + CARD_W]).map(v => +v.toFixed(4)))];
+    const ys = [...new Set(slots.flatMap(s => [s.y, s.y + CARD_H]).map(v => +v.toFixed(4)))];
+    return { gap, x0, y0, x1: x0 + gridW, y1: y0 + gridH, slots, xs, ys };
+  }
+
+  // ---------- Preview ----------
+  function renderPreview() {
+    $('saveBtn') && ($('saveBtn').style.display = 'none');
+    const sel = selectedEntries();
+    const list = printList();
+    const pages = Math.ceil(list.length / PER_PAGE);
+    const deckCount = sel.reduce((a, e) => a + e.qty, 0);
+    $('summary').innerHTML =
+      `<div><b>${escapeHtml(state.deckName)}</b>deck</div>` +
+      `<div><b>${deckCount}</b>cards</div>` +
+      `<div><b>${list.length}</b>images to print</div>` +
+      `<div><b>${pages}</b>page${pages === 1 ? '' : 's'}</div>`;
+    const grid = $('preview');
+    grid.innerHTML = '';
+    const sorted = [...sel].sort((a, b) => (b.premier - a.premier) || a.name.localeCompare(b.name));
+    for (const e of sorted) {
+      const faces = faceImages(e.card);
+      if (!faces.length) continue;
+      const d = document.createElement('div');
+      d.className = 'card';
+      d.title = e.card.name + (e.board ? ' — ' + e.board : '');
+      d.innerHTML = `<img loading="lazy" src="${faces[0].url.replace('/large/', '/normal/')}" alt="">` +
+        (e.qty > 1 ? `<span class="qty">×${e.qty}</span>` : '') +
+        (faces.length > 1 && $('optBacks').checked ? `<span class="dfc">+ back</span>` : '');
+      grid.appendChild(d);
+    }
+    $('resultPanel').style.display = 'block';
+    $('pdfBtn').disabled = $('printBtn').disabled = list.length === 0;
+  }
+
+  function renderBoards() {
+    const boards = [...new Set(state.entries.filter(e => e.board).map(e => e.board))];
+    $('boardsWrap').style.display = boards.length ? 'block' : 'none';
+    $('boards').innerHTML = boards.map(b => {
+      const n = state.entries.filter(e => e.board === b).reduce((a, e) => a + e.qty, 0);
+      return `<label><input type="checkbox" value="${escapeHtml(b)}"> ${escapeHtml(b)} (${n})</label>`;
+    }).join('');
+    $('boards').querySelectorAll('input').forEach(i => i.addEventListener('change', renderPreview));
+  }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+
+  // ---------- Load flows ----------
+  async function loadEntries(entries, deckName) {
+    if (!entries.length) throw new Error('No cards found in that deck.');
+    state.deckName = deckName || 'deck';
+    state.entries = entries;
+    const notFound = await resolveCards(entries);
+    setProgress(null);
+    renderBoards();
+    renderPreview();
+    $('missing').textContent = notFound.length ? 'Couldn’t find on Scryfall (skipped): ' + [...new Set(notFound)].join(', ') : '';
+    const total = entries.filter(e => !e.board).reduce((a, e) => a + e.qty, 0);
+    setStatus(`Loaded “${state.deckName}” — ${total} cards in the deck.`, 'ok');
+  }
+
+  $('loadBtn').addEventListener('click', async () => {
+    const id = deckIdFrom($('deckUrl').value);
+    if (!id) { setStatus('That doesn’t look like an Archidekt deck link (expected …archidekt.com/decks/12345/…).', 'err'); return; }
+    busy(true); setProgress(0.02);
+    try {
+      setStatus('Fetching deck from Archidekt…');
+      let deck;
+      try { deck = await fetchFallback(`https://archidekt.com/api/decks/${id}/`); }
+      catch (e) {
+        throw new Error('Couldn’t reach the Archidekt deck (' + e.message + '). The deck may be private, or your browser blocked the request — try the “paste a decklist” option below.');
+      }
+      await loadEntries(parseArchidekt(deck), deck.name);
+    } catch (e) {
+      console.error(e); setProgress(null); setStatus(e.message, 'err');
+    } finally { busy(false); }
+  });
+
+  $('pasteBtn').addEventListener('click', async () => {
+    busy(true); setProgress(0.02);
+    try { await loadEntries(parseTextList($('pasteList').value), 'Pasted deck'); }
+    catch (e) { console.error(e); setProgress(null); setStatus(e.message, 'err'); }
+    finally { busy(false); }
+  });
+
+  ['optBacks', 'optBasics', 'optGap', 'optCrop'].forEach(id => $(id).addEventListener('change', () => { if (state.entries.length) renderPreview(); }));
+  $('deckUrl').addEventListener('keydown', e => { if (e.key === 'Enter') $('loadBtn').click(); });
+
+  // ---------- PDF (jsPDF) ----------
+  function blobToDataURL(blob) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+  }
+
+  async function downloadImages(list) {
+    const unique = [...new Map(list.map(f => [f.key, f])).values()];
+    const data = new Map();
+    let done = 0, idx = 0;
+    async function worker() {
+      while (idx < unique.length) {
+        const f = unique[idx++];
+        try {
+          const blob = await fetchFallback(f.url, {}, 'blob');
+          data.set(f.key, await blobToDataURL(blob));
+        } catch (e) { console.warn('Image failed', f.url, e); }
+        done++;
+        setProgress(done / unique.length * 0.9);
+        setStatus(`Downloading card images… ${done}/${unique.length}`);
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker));
+    return data;
+  }
+
+  function drawCropMarksPdf(doc, L) {
+    doc.setDrawColor(140); doc.setLineWidth(0.008);
+    const ext = 0.04;
+    for (const x of L.xs) {
+      doc.line(x, 0.05, x, L.y0 - ext);
+      doc.line(x, L.y1 + ext, x, PAGE_H - 0.05);
+    }
+    for (const y of L.ys) {
+      doc.line(0.05, y, L.x0 - ext, y);
+      doc.line(L.x1 + ext, y, PAGE_W - 0.05, y);
+    }
+  }
+
+  // Desktop: normal download. Phones/tablets: reveal a "Save PDF" button that opens the share sheet
+  // (iOS: Save to Files; Android: Downloads/Drive). Sharing needs a fresh tap, so it can't fire automatically.
+  function downloadBlob(blob, fname) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  function deliverPdf(blob, fname) {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    let file = null;
+    try { file = new File([blob], fname, { type: 'application/pdf' }); } catch (_) {}
+    const canShare = file && navigator.canShare && navigator.canShare({ files: [file] });
+    if (!touch || !canShare) { downloadBlob(blob, fname); return false; }
+    const btn = $('saveBtn');
+    btn.style.display = '';
+    btn.onclick = async () => {
+      try { await navigator.share({ files: [file], title: fname }); }
+      catch (e) { if (e && e.name !== 'AbortError') downloadBlob(blob, fname); }
+    };
+    return true;
+  }
+
+  $('pdfBtn').addEventListener('click', async () => {
+    const list = printList();
+    if (!list.length) return;
+    busy(true);
+    try {
+      const imgs = await downloadImages(list);
+      const failed = list.filter(f => !imgs.has(f.key)).length;
+      setStatus('Building PDF…');
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'in', format: 'letter', orientation: 'portrait', compress: true });
+      const L = layout();
+      const crop = $('optCrop').checked;
+      for (let i = 0; i < list.length; i++) {
+        const slot = i % PER_PAGE;
+        if (slot === 0) {
+          if (i > 0) doc.addPage('letter', 'portrait');
+          if (crop) drawCropMarksPdf(doc, L);
+        }
+        const f = list[i], s = L.slots[slot], d = imgs.get(f.key);
+        if (d) {
+          const fmt = d.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+          doc.addImage(d, fmt, s.x, s.y, CARD_W, CARD_H, f.key, 'NONE'); // alias = reuse for duplicates
+        } else {
+          doc.setDrawColor(180); doc.rect(s.x, s.y, CARD_W, CARD_H);
+        }
+      }
+      setProgress(1);
+      const fname = (state.deckName || 'deck').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') + '_proxies.pdf';
+      const viaShare = deliverPdf(doc.output('blob'), fname);
+      setStatus(failed
+        ? `PDF made, but ${failed} image(s) couldn’t be downloaded (blank boxes). Try “Print / Save as PDF” instead.`
+        : (viaShare ? `PDF ready (${Math.ceil(list.length / PER_PAGE)} pages) — tap “Save PDF” to save it to your device.` : `PDF saved: ${fname} (${Math.ceil(list.length / PER_PAGE)} pages). Print at 100% / Actual size.`), failed ? 'err' : 'ok');
+    } catch (e) {
+      console.error(e); setStatus('PDF failed: ' + e.message + ' — try “Print / Save as PDF” instead.', 'err');
+    } finally { setTimeout(() => setProgress(null), 800); busy(false); }
+  });
+
+  // ---------- Browser print (no CORS needed for images) ----------
+  $('printBtn').addEventListener('click', async () => {
+    const list = printList();
+    if (!list.length) return;
+    busy(true);
+    try {
+      const L = layout(), crop = $('optCrop').checked;
+      const area = $('printArea');
+      area.innerHTML = '';
+      let page;
+      const imgs = [];
+      list.forEach((f, i) => {
+        const slot = i % PER_PAGE;
+        if (slot === 0) {
+          page = document.createElement('div'); page.className = 'ppage'; area.appendChild(page);
+          if (crop) {
+            const ext = 0.04, t = 0.008;
+            const add = (x, y, w, h) => { const m = document.createElement('div'); m.className = 'cm';
+              Object.assign(m.style, { left: x + 'in', top: y + 'in', width: w + 'in', height: h + 'in' }); page.appendChild(m); };
+            L.xs.forEach(x => { add(x - t / 2, 0.05, t, L.y0 - ext - 0.05); add(x - t / 2, L.y1 + ext, t, PAGE_H - 0.05 - L.y1 - ext); });
+            L.ys.forEach(y => { add(0.05, y - t / 2, L.x0 - ext - 0.05, t); add(L.x1 + ext, y - t / 2, PAGE_W - 0.05 - L.x1 - ext, t); });
+          }
+        }
+        const img = document.createElement('img');
+        img.src = f.url;
+        img.style.left = L.slots[slot].x + 'in';
+        img.style.top = L.slots[slot].y + 'in';
+        page.appendChild(img);
+        imgs.push(img);
+      });
+      let n = 0;
+      setStatus('Loading images for printing…');
+      await Promise.all(imgs.map(img => (img.complete ? Promise.resolve() : new Promise(r => { img.onload = img.onerror = r; }))
+        .then(() => { n++; setProgress(n / imgs.length); })));
+      setProgress(null);
+      setStatus('Opening print dialog — choose “Save as PDF”, paper Letter, margins None, scale 100%.', 'ok');
+      await sleep(150);
+      window.print();
+    } finally { busy(false); }
+  });
+})();
+</script>
+
+<script>
+(() => {
+  // Flavor picker
+  const swatches = document.querySelectorAll('.swatch');
+  function setFlavor(f) {
+    document.body.dataset.flavor = f;
+    swatches.forEach(s => s.setAttribute('aria-pressed', s.dataset.f === f ? 'true' : 'false'));
+    try { localStorage.setItem('proxyFlavor', f); } catch (_) {}
+    const tc = document.querySelector('meta[name=theme-color]');
+    if (tc) tc.content = f === 'iphone' ? '#000000' : '#dddddd';
+  }
+  swatches.forEach(s => s.addEventListener('click', () => setFlavor(s.dataset.f)));
+  let saved = 'bondi';
+  try { saved = localStorage.getItem('proxyFlavor') || 'bondi'; } catch (_) {}
+  setFlavor(saved);
+
+  // On phones, the PDF is made first, then saved with a second tap (share sheet → Save to Files / Downloads)
+  if (matchMedia('(pointer: coarse)').matches) document.getElementById('pdfBtn').textContent = 'Make PDF';
+
+  // Offline support / installable app (only works when hosted over https)
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // Menu bar clock
+  const clock = document.getElementById('clock');
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  tick(); setInterval(tick, 15000);
+})();
+</script>
+</body>
+</html>
